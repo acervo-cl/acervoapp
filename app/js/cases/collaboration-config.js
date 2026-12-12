@@ -264,7 +264,7 @@ async function socialRemove(id) {
 function collaboratorField(o, field){
   const firma=o&&o.firma&&typeof o.firma==='object'?o.firma:{};
   if(field==='nombre') return (o&&o.display_name)||firma.nombre||'';
-  if(field==='email') return (o&&o.email)||firma.correo||'';
+  if(field==='email') return (o&&(o.email||o.correo))||firma.correo||'';
   if(field==='rut') return (o&&o.rut)||firma.rut||'';
   if(field==='domicilio') return firma.domicilio||'';
   return '';
