@@ -612,6 +612,9 @@ input[type="date"]{color-scheme:dark}
 .amark-ya-se:hover,.amark-ya-se.amark-hot{background:rgba(45,212,191,.16)}
 .postit.note-hot{box-shadow:0 0 0 2px var(--gold),0 8px 24px rgba(0,0,0,.5)}
 #pdf-zoom{overflow-x:auto;-webkit-overflow-scrolling:touch}
+.reader-doc-body.pdf-loading #pdf-zoom{visibility:hidden}
+.reader-doc-body.pdf-loading .pdf-loading-state{display:block}
+.reader-doc-body:not(.pdf-loading) .pdf-loading-state{display:none}
 /* Hoja de acciones (bottom sheet) */
 .sheet-back{position:fixed;inset:0;z-index:700;background:rgba(0,0,0,.5);display:flex;align-items:flex-end;opacity:0;pointer-events:none;transition:opacity .2s}
 .sheet-back.open{opacity:1;pointer-events:auto}
@@ -622,6 +625,7 @@ input[type="date"]{color-scheme:dark}
 .sheet-item:active{background:rgba(201,168,76,.2)}
 .sheet-cancel{display:block;width:100%;background:none;border:none;color:var(--gray2);font-size:14px;padding:12px;margin-top:4px;cursor:pointer}
 .pdf-page{position:relative;margin:0 auto 18px;background:#fff;border-radius:6px;overflow:hidden;box-shadow:0 6px 24px rgba(0,0,0,.45)}
+.pdf-page.pdf-lazy{visibility:hidden}
 .pdf-page canvas{display:block}
 .pdf-text-layer{position:absolute;left:0;top:0;overflow:hidden;line-height:1;z-index:2;user-select:text;-webkit-user-select:text}
 .pdf-text-layer span,.pdf-text-layer br{color:transparent;position:absolute;white-space:pre;transform-origin:0 0;cursor:text;user-select:text;-webkit-user-select:text}
@@ -2431,7 +2435,7 @@ body.focus-mode::after{content:'';position:fixed;inset:0;pointer-events:none;z-i
 <div class="modal" id="modal-calendar-feed" style="width:620px"><div id="calendar-feed-body"></div></div>
 
 <!-- REDACCIÓN: asistente, modelos, partes -->
-<div class="modal" id="modal-redactar" style="width:940px"><div id="redactar-body"></div></div>
+<div class="modal" id="modal-redactar" style="width:1120px;max-width:96vw"><div id="redactar-body"></div></div>
 <div class="modal" id="modal-tools" style="width:520px"><div id="tools-body"></div></div>
 <div class="modal" id="modal-indiv" style="width:620px"><div id="indiv-body"></div></div>
 <div class="modal" id="modal-modelos" style="width:760px">
@@ -2757,7 +2761,9 @@ const STATE = {
   hideOwnNotes: false,      // ocultar mis propias notas
   lastOpened: null,
   unifiedOrder: null,
+  perfilTipo: '',
   perfilAbogado: {nombre:'', rut:'', domicilio:'', email:'', cargo:'Abogado'},  // datos del abogado para redacción
+  profileValidation: null,
   indivTpl: null,       // forma de individualizar por tipo de persona (null = por defecto)
   tribTipos: null,      // bases del detector de tribunales (null = por defecto TRIB_DEFAULT)
   tabs: [],             // pestañas (PC/iPad): {id,kind:'view'|'doc'|'causa',ref,title,icon}

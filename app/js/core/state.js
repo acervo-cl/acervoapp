@@ -110,7 +110,9 @@ function _statePayload() {
     modelos: MODELOS,
     clientes: CLIENTES,
     empresas: EMPRESAS,
+    perfilTipo: STATE.perfilTipo,
     perfilAbogado: STATE.perfilAbogado,
+    profileValidation: STATE.profileValidation,
     perfilAlertOff: STATE.perfilAlertOff,
     redaccionDraft: STATE.redaccionDraft,
     redFormat: STATE.redFormat,
@@ -199,6 +201,8 @@ function buildViewingPayload() {
   // Keep the viewed owner's profile data when editing their library. The admin's
   // profile must never be copied into another user's persisted state.
   payload.perfilAbogado = (STATE.viewingRaw && STATE.viewingRaw.perfilAbogado) || payload.perfilAbogado || {};
+  payload.perfilTipo = (STATE.viewingRaw && STATE.viewingRaw.perfilTipo) || payload.perfilTipo || 'professional';
+  payload.profileValidation = (STATE.viewingRaw && STATE.viewingRaw.profileValidation) || payload.profileValidation || null;
   payload.indivTpl = STATE.indivTpl;
   payload.redaccionDraft = STATE.redaccionDraft;
   payload.redFormat = STATE.redFormat;
@@ -441,6 +445,8 @@ function resetLibraryFresh() {
   STATE.lastOpened = null;
   STATE.users = [];
   STATE.perfilAbogado = { nombre: '', rut: '', domicilio: '', email: '', cargo: 'Abogado' };
+  STATE.perfilTipo = '';
+  STATE.profileValidation = null;
   STATE.membrete = { logo: '', pie: '' };
   STATE.compareceTpl = null;
   STATE.causaTpl = null;
@@ -630,6 +636,8 @@ async function loadState() {
     EMPRESAS.length = 0;
     (data.empresas || []).forEach((e) => EMPRESAS.push(e));
     if (data.perfilAbogado) Object.assign(STATE.perfilAbogado, data.perfilAbogado);
+    if (data.perfilTipo === 'student' || data.perfilTipo === 'professional') STATE.perfilTipo = data.perfilTipo;
+    if (data.profileValidation && typeof data.profileValidation === 'object') STATE.profileValidation = data.profileValidation;
     if (typeof data.perfilAlertOff === 'boolean') STATE.perfilAlertOff = data.perfilAlertOff;
     if (data.redaccionDraft !== undefined) STATE.redaccionDraft = data.redaccionDraft;
     if (data.redFormat) Object.assign(STATE.redFormat, data.redFormat);

@@ -24,6 +24,9 @@ async function renderUsersAdmin() {
   }
   el.innerHTML = STATE.profiles.map((u) => {
     const me = u.id === STATE.uid;
+    const profileType = (u.firma && u.firma.perfilTipo) === 'student' ? 'Estudiante' : 'Profesional';
+    const validation = u.firma && u.firma.validacion;
+    const validationLabel = validation && Number(validation.year) === new Date().getFullYear() && validation.fileId ? ` · 🛡️ Validación ${validation.year}` : '';
     const estado = u.approved
       ? '<span style="color:var(--success);font-weight:600">✓ aprobado</span>'
       : '<span style="color:var(--gold);font-weight:600">⏳ pendiente</span>';
@@ -47,7 +50,7 @@ async function renderUsersAdmin() {
       </div>`;
     return `<div style="border-bottom:1px solid rgba(201,168,76,.1)">
       <div style="display:flex;align-items:center;gap:12px;padding:12px 16px;flex-wrap:wrap">
-        <div style="flex:1 1 200px"><div style="font-weight:600">${escapeHtml(u.display_name || (u.firma && u.firma.nombre) || u.email || '—')}</div><div style="font-size:11px;color:var(--gray2)">${escapeHtml(u.email || '')}${(u.rut || (u.firma && u.firma.rut)) ? ` · ${escapeHtml(u.rut || u.firma.rut)}` : ''}${(u.firma && u.firma.domicilio) ? ` · ${escapeHtml(u.firma.domicilio)}` : ''}</div></div>
+        <div style="flex:1 1 200px"><div style="font-weight:600">${escapeHtml(u.display_name || (u.firma && u.firma.nombre) || u.email || '—')}</div><div style="font-size:11px;color:var(--gray2)">${escapeHtml(profileType)}${validationLabel} · ${escapeHtml(u.email || '')}${(u.rut || (u.firma && u.firma.rut)) ? ` · ${escapeHtml(u.rut || u.firma.rut)}` : ''}${(u.firma && u.firma.domicilio) ? ` · ${escapeHtml(u.firma.domicilio)}` : ''}</div>${typeof collaboratorCopyButtons==='function'?collaboratorCopyButtons(u):''}</div>
         <div style="flex:0 0 auto;font-size:12px">${estado}</div>
         <select onchange="setUserRole('${u.id}',this.value)" ${me ? 'disabled title="No puedes cambiar tu propio rol"' : ''} style="font-size:12px;padding:5px 8px;border-radius:6px">
           <option value="user" ${u.role === 'user' ? 'selected' : ''}>Usuario</option>

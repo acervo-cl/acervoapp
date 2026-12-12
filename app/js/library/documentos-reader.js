@@ -871,9 +871,61 @@ function _schedulePdfLayout(){
   if(Math.abs(nextW-_pdfContW)<2) return;
   clearTimeout(_pdfResizeTimer);
   _pdfResizeTimer=setTimeout(()=>{
-    const body=document.getElementById('reader-doc-body'), d=_pdfCurD;
-    if(body && d) renderPdf(d, body, {preserveZoom:true}).catch(()=>{});
+    _pdfResizeTimer=null;
+    _relayoutPdfPages(nextW);
   },140);
+}
+function _relayoutPdfPages(nextW){
+  const zoom=document.getElementById('pdf-zoom');
+  if(!zoom || !_pdfCurD) return;
+  const pages=[...zoom.querySelectorAll('.pdf-page')];
+  if(!pages.length){ _pdfContW=nextW; return; }
+  pages.forEach((page)=>{
+    const baseW=+(page.dataset.basew||page.dataset.fitw||0);
+    const baseH=+(page.dataset.baseh||page.dataset.fith||0);
+    if(!baseW||!baseH) return;
+    const oldFit=+(page.dataset.fit||page.dataset.fitw||baseW);
+    const fit=isMobile() ? nextW/baseW : Math.min(1,nextW/baseW);
+    const fitW=Math.round(fit*baseW), fitH=Math.round(fit*baseH);
+    page.dataset.contw=nextW;
+    page.dataset.fit=fit;
+    page.dataset.fitw=fitW;
+    page.dataset.fith=fitH;
+    page.style.width=Math.round(fitW*_pdfZoom)+'px';
+    page.style.height=Math.round(fitH*_pdfZoom)+'px';
+    const textLayer=page.querySelector('.pdf-text-layer');
+    if(textLayer){
+      // Keep already-rendered text aligned while the canvas is resized. This
+      // avoids clearing the whole document and producing a visible flicker.
+      textLayer.style.transform=`scale(${_pdfZoom*(fit/oldFit)})`;
+    }
+  });
+  _pdfContW=nextW;
+}
+function _pdfScrollRatio(){
+  const rt=document.getElementById('reader-text');
+  if(!rt) return 0;
+  const max=Math.max(0,rt.scrollHeight-rt.clientHeight);
+  return max ? rt.scrollTop/max : 0;
+}
+function _restorePdfScroll(ratio){
+  if(ratio==null) return;
+  requestAnimationFrame(()=>{
+    const rt=document.getElementById('reader-text');
+    if(rt) rt.scrollTop=Math.max(0,Math.min(rt.scrollHeight-rt.clientHeight,ratio*Math.max(0,rt.scrollHeight-rt.clientHeight)));
+  });
+}
+function _setPdfLoading(body, message){
+  if(!body) return;
+  body.classList.add('pdf-loading');
+  let status=body.querySelector('.pdf-loading-state');
+  if(!status){
+    status=document.createElement('div');
+    status.className='pdf-loading-state';
+    status.style.cssText='color:var(--gray2);font-size:13px;padding:24px 0;text-align:center';
+    body.replaceChildren(status);
+  }
+  status.textContent=message||'Cargando PDF…';
 }
 function _watchPdfLayout(){
   const rs=document.getElementById('reader-screen');
@@ -888,17 +940,20 @@ window.addEventListener('resize', _schedulePdfLayout);
 async function renderPdf(d, body, options={}) {
   const preserveZoom=!!options.preserveZoom && _pdfCurD===d;
   const requestedZoom=preserveZoom ? _pdfZoom : 1;
+  const previousScroll=preserveZoom ? _pdfScrollRatio() : null;
   _stopPdfLayoutWatch();
   const renderToken=++_pdfRenderToken;
-  if(!window.pdfjsLib){ body.innerHTML='<div style="color:var(--gray2)">Cargando visor PDF…</div>'; await waitFor(()=>window.pdfjsLib); }
-  body.innerHTML='<div style="color:var(--gray2)">Cargando archivo…</div>';
+  _setPdfLoading(body,'Cargando visor PDF…');
+  if(!window.pdfjsLib) await waitFor(()=>window.pdfjsLib);
+  _setPdfLoading(body,'Cargando archivo…');
   const blob = await getFileBlob(d.id);
-  if(!blob){ body.innerHTML='<div style="color:var(--gray2)">Archivo no encontrado.</div>'; return; }
+  if(!blob){ body.classList.remove('pdf-loading'); body.innerHTML='<div style="color:var(--gray2)">Archivo no encontrado.</div>'; return; }
   if(_pdfIO){ try{ _pdfIO.disconnect(); }catch(_){} _pdfIO=null; }   // limpia el observer anterior
   const pdf = await pdfjsLib.getDocument({data:await blob.arrayBuffer()}).promise;
   if(renderToken!==_pdfRenderToken) return;
   _pdfDoc=pdf;
-  body.innerHTML = `<div style="font-size:11px;color:var(--gray2);margin-bottom:10px">📄 ${d.fileName||'PDF'} · ${pdf.numPages} páginas · pellizca/Aa para acercar o alejar</div>`;
+  body.innerHTML = `<div class="pdf-loading-state" style="font-size:11px;color:var(--gray2);margin-bottom:10px">📄 ${d.fileName||'PDF'} · ${pdf.numPages} páginas · pellizca/Aa para acercar o alejar</div>`;
+  body.classList.add('pdf-loading');
   const zoom=document.createElement('div'); zoom.id='pdf-zoom'; body.appendChild(zoom);
   // Ancho REAL disponible (respetando el padding del contenedor) → la página se ajusta EXACTO al ancho, sin desbordar
   const contW = Math.max(220, (zoom.clientWidth || body.clientWidth || 700) - 2);
@@ -910,12 +965,14 @@ async function renderPdf(d, body, options={}) {
   _docScanned = _scanLen < 8; showOcrBtn(_docScanned);
   // 2) Marcos de TODAS las páginas (con su tamaño), pero SIN dibujar aún
   const base1=(await pdf.getPage(1)).getViewport({scale:1});
+  if(renderToken!==_pdfRenderToken) return;
   // Móvil: SIEMPRE al ancho de la pantalla. PC: al tamaño real sin agrandar de más.
   const fit0 = isMobile() ? (contW/base1.width) : Math.min(1, contW/base1.width);
   for(let i=1;i<=pdf.numPages;i++){
     const pageDiv=document.createElement('div'); pageDiv.className='pdf-page pdf-lazy'; pageDiv.dataset.page=i; pageDiv.dataset.dpr=dpr; pageDiv.dataset.contw=contW;
     // tamaño provisional con el fit de la 1ª página (se corrige al dibujar); evita reflow feo
     const fitW=Math.round(fit0*base1.width), fitH=Math.round(fit0*base1.height);
+    pageDiv.dataset.basew=base1.width; pageDiv.dataset.baseh=base1.height; pageDiv.dataset.fit=fit0;
     pageDiv.dataset.fitw=fitW; pageDiv.dataset.fith=fitH;
     pageDiv.style.width=Math.round(fitW*_pdfZoom)+'px'; pageDiv.style.height=Math.round(fitH*_pdfZoom)+'px';
     zoom.appendChild(pageDiv);
@@ -927,28 +984,39 @@ async function renderPdf(d, body, options={}) {
   _watchPdfLayout();
   if(isMobile()) attachPdfZoom(body);
   setFontRowMode('pdf');   // los botones de abajo pasan a acercar/alejar
+  _restorePdfScroll(previousScroll);
   setTimeout(updatePdfPageNum, 120);
 }
 async function renderPdfPage(pageDiv){
   if(!pageDiv || pageDiv.dataset.done==='1' || !_pdfDoc) return;
+  const renderToken=_pdfRenderToken;
+  const pdf=_pdfDoc;
   pageDiv.dataset.done='1';   // evita doble render
   try{
     const i=+pageDiv.dataset.page, dpr=+pageDiv.dataset.dpr||1.5, contW=+pageDiv.dataset.contw||700;
-    const page=await _pdfDoc.getPage(i);
+    const page=await pdf.getPage(i);
+    if(renderToken!==_pdfRenderToken || pdf!==_pdfDoc || !pageDiv.isConnected) return;
     const base=page.getViewport({scale:1});
     const fit = isMobile() ? (contW/base.width) : Math.min(1, contW/base.width);
     const fitW=Math.round(fit*base.width), fitH=Math.round(fit*base.height);
+    pageDiv.dataset.basew=base.width; pageDiv.dataset.baseh=base.height; pageDiv.dataset.fit=fit;
     pageDiv.dataset.fitw=fitW; pageDiv.dataset.fith=fitH; pageDiv.style.width=Math.round(fitW*_pdfZoom)+'px'; pageDiv.style.height=Math.round(fitH*_pdfZoom)+'px';
     const vp=page.getViewport({scale:fit*dpr});
     const canvas=document.createElement('canvas'); canvas.width=vp.width; canvas.height=vp.height; canvas.style.width='100%'; canvas.style.height='100%';
     pageDiv.appendChild(canvas);
     await page.render({canvasContext:canvas.getContext('2d'), viewport:vp}).promise;
+    if(renderToken!==_pdfRenderToken || pdf!==_pdfDoc || !pageDiv.isConnected){ canvas.remove(); return; }
     const vpFit=page.getViewport({scale:fit});
-    const tl=document.createElement('div'); tl.className='pdf-text-layer'; tl.style.width=fitW+'px'; tl.style.height=fitH+'px'; tl.style.setProperty('--scale-factor', fit); tl.style.transform=`scale(${_pdfZoom})`; tl.style.transformOrigin='0 0';
+    const tl=document.createElement('div'); tl.className='pdf-text-layer'; tl.dataset.renderfit=fit; tl.style.width=fitW+'px'; tl.style.height=fitH+'px'; tl.style.setProperty('--scale-factor', fit); tl.style.transform=`scale(${_pdfZoom})`; tl.style.transformOrigin='0 0';
     pageDiv.appendChild(tl);
     const tc=await page.getTextContent();
+    if(renderToken!==_pdfRenderToken || pdf!==_pdfDoc || !pageDiv.isConnected){ canvas.remove(); tl.remove(); return; }
     await pdfjsLib.renderTextLayer({ textContentSource:tc, container:tl, viewport:vpFit, textDivs:[] }).promise;
     pageDiv.classList.remove('pdf-lazy');
+    if(i===1){
+      const body=document.getElementById('reader-doc-body');
+      if(body) body.classList.remove('pdf-loading');
+    }
   }catch(err){ console.warn('render página PDF', err); pageDiv.dataset.done=''; }
 }
 // Zoom del PDF manteniendo el punto focal (lo que tocas/el centro), no la esquina
@@ -964,7 +1032,13 @@ function setPdfZoom(z, cx, cy){
   const anchorY=anchorRect ? (py-anchorRect.top)/old : null;
   _pdfZoom=z;
   pages.forEach(p=>{ const fw=+p.dataset.fitw||300, fh=+p.dataset.fith||(fw*1.3); p.style.width=Math.round(fw*z)+'px'; p.style.height=Math.round(fh*z)+'px'; });
-  zoomEl.querySelectorAll('.pdf-text-layer').forEach(layer=>{ layer.style.transform=`scale(${z})`; layer.style.transformOrigin='0 0'; });
+  zoomEl.querySelectorAll('.pdf-text-layer').forEach(layer=>{
+    const page=layer.closest('.pdf-page');
+    const currentFit=page ? (+page.dataset.fit||1) : 1;
+    const renderedFit=+(layer.dataset.renderfit||currentFit);
+    layer.style.transform=`scale(${z*(currentFit/renderedFit)})`;
+    layer.style.transformOrigin='0 0';
+  });
   requestAnimationFrame(()=>{
     if(anchor&&anchorRect&&anchor.isConnected){
       const next=anchor.getBoundingClientRect();

@@ -179,7 +179,7 @@ function renderEquipo(){
       <div class="modal-footer"><button class="btn-ghost" onclick="_equipoEdit=null;renderEquipo()">← Volver</button><button class="btn-gold" onclick="saveColab()">Guardar</button></div>`;
     return;
   }
-  const rows=list.map(c=>`<div class="mdl-card"><div style="flex:1"><div class="mdl-name">🧑‍⚖️ ${escapeHtml(c.nombre||'(sin nombre)')}</div><div class="mdl-suma">${escapeHtml(c.cargo||'Abogado')} · ${[c.rut,c.domicilio].filter(Boolean).map(escapeHtml).join(' · ')||'—'}</div></div><div style="display:flex;gap:6px"><button class="btn-ghost" onclick="editColab('${c.id}')">Editar</button><button class="btn-ghost" style="color:var(--danger)" onclick="delColab('${c.id}')">🗑</button></div></div>`).join('')||'<div style="font-size:12px;color:var(--gray2)">Sin colaboradores externos. Estos son abogados que NO usan Acervo; a los que sí lo usan, agrégalos en 🤝 Mi equipo.</div>';
+  const rows=list.map(c=>`<div class="mdl-card"><div style="flex:1"><div class="mdl-name">🧑‍⚖️ ${escapeHtml(c.nombre||'(sin nombre)')}</div><div class="mdl-suma">${escapeHtml(c.cargo||'Abogado')} · ${[c.rut,c.domicilio].filter(Boolean).map(escapeHtml).join(' · ')||'—'}</div>${typeof collaboratorCopyButtons==='function'?collaboratorCopyButtons(c):''}</div><div style="display:flex;gap:6px"><button class="btn-ghost" onclick="editColab('${c.id}')">Editar</button><button class="btn-ghost" style="color:var(--danger)" onclick="delColab('${c.id}')">🗑</button></div></div>`).join('')||'<div style="font-size:12px;color:var(--gray2)">Sin colaboradores externos. Estos son abogados que NO usan Acervo; a los que sí lo usan, agrégalos en 🤝 Mi equipo.</div>';
   host.innerHTML=`<div class="modal-title" style="display:flex;justify-content:space-between;align-items:center">👤 Colaboradores externos <button class="btn-gold" onclick="editColab(null)">＋ Externo</button></div>
     <div style="font-size:12px;color:var(--gray2);margin-bottom:12px">Solo para abogados que <b>no usan Acervo</b> (los cargas a mano). A tus colegas de la app agrégalos en <b>🤝 Mi equipo</b> y sus datos se toman solos. Al redactar aparecen todos juntos para elegir.</div>
     ${rows}
@@ -1099,19 +1099,70 @@ function cuentaAccesoHTML(){
     <button type="button" class="btn-ghost" onclick="saveCuentaAcceso()">Actualizar cuenta</button>
   </div>`;
 }
+let _profileValidationFile = null;
+function perfilTipoActual(){
+  if(STATE.perfilTipo==='student'||STATE.perfilTipo==='professional') return STATE.perfilTipo;
+  return accessLevel()==='study' ? 'student' : 'professional';
+}
+function setPerfilTipo(value){
+  const next=value==='student'?'student':'professional';
+  STATE.perfilTipo=next;
+  saveState();
+  renderPartes();
+}
+function profileValidationKinds(type){
+  return type==='student'
+    ? [['student_regular','Certificado de alumno regular']]
+    : [['title','Título profesional'],['graduate','Certificado de egresado'],['applicant','Constancia de postulación profesional']];
+}
+function profileValidationKindLabel(kind,type){
+  return (profileValidationKinds(type).find(([value])=>value===kind)||[])[1]||'Documento de validación';
+}
+function profileValidationHTML(type){
+  const year=new Date().getFullYear();
+  const v=STATE.profileValidation||{};
+  const sameYear=Number(v.year)===year && !!v.fileId;
+  const options=profileValidationKinds(type).map(([value,label])=>`<option value="${value}" ${v.kind===value?'selected':''}>${label}</option>`).join('');
+  const existing=sameYear
+    ? `<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px;color:var(--gray)"><span style="color:var(--success)">✓ Enviada ${year} · pendiente de revisión</span><span>${escapeHtml(profileValidationKindLabel(v.kind,type))}</span><span>${escapeHtml(v.fileName||'certificado')}</span><button type="button" class="btn-ghost" style="font-size:11px;padding:5px 8px" onclick="openProfileValidationFile()">Abrir</button></div>`
+    : `<div class="form-grid"><div class="form-row"><label class="form-label">Tipo de respaldo</label><select class="form-select" id="pa-validation-kind">${options}</select></div><div class="form-row"><label class="form-label">Archivo (${year})</label><input class="form-input" id="pa-validation-file" type="file" accept=".pdf,.doc,.docx,.png,.jpg,.jpeg" onchange="onProfileValidationFile(this)"><div id="pa-validation-file-name" style="font-size:11px;color:var(--gray2);margin-top:4px">PDF, Word o imagen. Máximo 10 MB.</div></div></div>`;
+  return `<div class="partes-sec"><div class="partes-h">🛡️ Validación anual (${year})</div>
+    <div style="font-size:12px;color:var(--gray2);margin-bottom:10px">Se solicita una validación por año. El documento queda pendiente de revisión y se conserva asociado a tu perfil.</div>
+    ${existing}
+  </div>`;
+}
+function onProfileValidationFile(input){
+  const file=input&&input.files&&input.files[0]; if(!file) return;
+  if(file.size>10*1024*1024){ input.value=''; _profileValidationFile=null; toast('El certificado no puede superar 10 MB','error'); return; }
+  if(!/\.(pdf|docx?|png|jpe?g)$/i.test(file.name)){ input.value=''; _profileValidationFile=null; toast('Usa un PDF, Word o imagen','error'); return; }
+  _profileValidationFile=file;
+  const out=document.getElementById('pa-validation-file-name'); if(out) out.textContent=`✓ ${file.name}`;
+}
+async function openProfileValidationFile(){
+  const v=STATE.profileValidation||{}; if(!v.fileId){ toast('No hay certificado guardado','error'); return; }
+  const popup=window.open('about:blank','_blank');
+  const blob=await getFileBlob(v.fileId); if(!blob){ if(popup) popup.close(); toast('No se encontró el certificado en este equipo ni en la nube','error'); return; }
+  const url=URL.createObjectURL(blob); if(popup) popup.location.href=url; else window.open(url,'_blank','noopener'); setTimeout(()=>URL.revokeObjectURL(url),60000);
+}
 function renderPartes(){
   const host=document.getElementById('partes-body'); if(!host) return;
   const p=STATE.perfilAbogado||{};
-  if(accessLevel()==='study'){   // solo-estudio: no redacta → pide solo el nombre
-    host.innerHTML=`<div class="modal-title">🧑‍⚖️ Mi perfil</div>
-      <div style="font-size:12px;color:var(--gray2);margin-bottom:14px">Tu nombre, para saludarte y personalizar tu espacio.</div>
-      <div class="form-row"><label class="form-label">Nombre</label><input class="form-input" id="pa-nombre" value="${escapeHtml(p.nombre||'')}" placeholder="Tu nombre"></div>
+  const type=perfilTipoActual();
+  const typeSel=`<div class="form-row"><label class="form-label">Tipo de perfil</label><select class="form-select" id="pa-perfil-tipo" onchange="setPerfilTipo(this.value)"><option value="professional" ${type==='professional'?'selected':''}>Profesional</option><option value="student" ${type==='student'?'selected':''}>Estudiante</option></select><div style="font-size:11px;color:var(--gray2);margin-top:4px">Más adelante definiremos los roles y permisos específicos de cada perfil.</div></div>`;
+  if(type==='student'){
+    host.innerHTML=`<div class="modal-title">🎓 Mi perfil de estudiante</div>
+      <div style="font-size:12px;color:var(--gray2);margin-bottom:14px">Tu perfil para estudio y validación académica.</div>
+      ${typeSel}
+      <div class="form-grid"><div class="form-row"><label class="form-label">Nombre</label><input class="form-input" id="pa-nombre" value="${escapeHtml(p.nombre||'')}" placeholder="Tu nombre"></div><div class="form-row"><label class="form-label">Correo de contacto</label><input class="form-input" id="pa-email" type="email" value="${escapeHtml(p.email||'')}"></div></div>
+      <div class="form-grid"><div class="form-row"><label class="form-label">Institución</label><input class="form-input" id="pa-institucion" value="${escapeHtml(p.institucion||'')}" placeholder="Universidad o institución"></div><div class="form-row"><label class="form-label">Carrera</label><input class="form-input" id="pa-carrera" value="${escapeHtml(p.carrera||'')}" placeholder="Derecho"></div></div>
+      ${profileValidationHTML(type)}
       ${cuentaAccesoHTML()}
       <div class="modal-footer"><button class="btn-ghost" onclick="closeAllModals()">Cerrar</button><button class="btn-gold" onclick="savePerfil()">Guardar</button></div>`;
     return;
   }
-  host.innerHTML=`<div class="modal-title">🧑‍⚖️ Mi perfil de abogado</div>
+  host.innerHTML=`<div class="modal-title">🧑‍⚖️ Mi perfil profesional</div>
     <div style="font-size:12px;color:var(--gray2);margin-bottom:14px">Se usa en el patrocinio y poder, las notificaciones y la firma de los escritos.</div>
+    ${typeSel}
     <div class="form-grid">
       <div class="form-row"><label class="form-label">Nombre</label><input class="form-input" id="pa-nombre" value="${escapeHtml(p.nombre||'')}"></div>
       <div class="form-row"><label class="form-label">RUT</label><input class="form-input" id="pa-rut" value="${escapeHtml(p.rut||'')}"></div>
@@ -1121,6 +1172,7 @@ function renderPartes(){
       <div class="form-row"><label class="form-label">Correo de contacto</label><input class="form-input" id="pa-email" type="email" value="${escapeHtml(p.email||'')}" autocomplete="email"></div>
       <div class="form-row"><label class="form-label">Calidad / cargo (cómo compareces)</label><input class="form-input" id="pa-cargo" list="pa-cargo-dl" value="${escapeHtml(p.cargo||'Abogado')}" placeholder="Abogado / Apoderado / Habilitado en Derecho"><datalist id="pa-cargo-dl"><option value="Abogado"><option value="Apoderado"><option value="Habilitado en Derecho"></datalist></div>
     </div>
+    ${profileValidationHTML(type)}
     <div class="partes-sec"><div class="partes-h">🖋️ Membrete y pie (para los escritos que lo lleven)</div>
       <div style="font-size:12px;color:var(--gray2);margin-bottom:10px">El admin decide qué tipos de documento lo usan. El logo va arriba y el pie abajo.</div>
       <div class="form-row"><label class="form-label">Logo (imagen)</label>
@@ -1169,10 +1221,30 @@ function subirLogo(file){
 function quitarLogo(){ STATE.membrete=STATE.membrete||{}; STATE.membrete.logo=''; saveState(); renderPartes(); }
 function onMembreteWmImg(input){ const f=input.files&&input.files[0]; if(!f) return; const r=new FileReader(); r.onload=()=>{ STATE.membrete=STATE.membrete||{}; STATE.membrete.wm=STATE.membrete.wm||{}; STATE.membrete.wm.img=r.result; toast('Imagen de marca de agua cargada','success'); }; r.readAsDataURL(f); }
 function gotoClientes(){ const b=document.querySelector('.view-btn[title="Personas"]')||document.querySelector('.view-btn[title="Clientes"]'); switchView('clientes', b); }
-function savePerfil(){
+async function savePerfil(){
   const p0=STATE.perfilAbogado||{}; const gv=id=>{const e=document.getElementById(id); return e?e.value.trim():undefined;};
   const keep=(id,prev)=>{ const v=gv(id); return v!==undefined?v:(prev||''); };   // no pisar lo que no está en pantalla (modo estudio)
-  STATE.perfilAbogado={ nombre:keep('pa-nombre',p0.nombre), rut:keep('pa-rut',p0.rut), domicilio:keep('pa-domicilio',p0.domicilio), email:keep('pa-email',p0.email), cargo:(gv('pa-cargo')||p0.cargo)||'Abogado' };
+  const type=val('pa-perfil-tipo')||perfilTipoActual();
+  STATE.perfilTipo=type==='student'?'student':'professional';
+  STATE.perfilAbogado={ nombre:keep('pa-nombre',p0.nombre), rut:keep('pa-rut',p0.rut), domicilio:keep('pa-domicilio',p0.domicilio), email:keep('pa-email',p0.email), cargo:(gv('pa-cargo')||p0.cargo)||'Abogado', institucion:keep('pa-institucion',p0.institucion), carrera:keep('pa-carrera',p0.carrera) };
+  const validationYear=new Date().getFullYear();
+  const existingValidation=STATE.profileValidation||{};
+  const validationInput=document.getElementById('pa-validation-file');
+  const validationFile=_profileValidationFile||(validationInput&&validationInput.files&&validationInput.files[0]);
+  if(validationFile){
+    if(Number(existingValidation.year)===validationYear&&existingValidation.fileId){ toast(`Ya enviaste la validación de ${validationYear}`,'error'); return; }
+    const kind=val('pa-validation-kind');
+    if(!kind){ toast('Elige el tipo de respaldo','error'); return; }
+    const fileId=`profile-validation-${STATE.uid}-${validationYear}`;
+    const saveBtn=[...document.querySelectorAll('#partes-body button')].find(b=>/Guardar/.test(b.textContent||''));
+    if(saveBtn) saveBtn.disabled=true;
+    try{
+      await putFileBlob(fileId,validationFile);
+      STATE.profileValidation={year:validationYear,kind,fileId,fileName:validationFile.name,fileType:validationFile.type||'',submittedAt:new Date().toISOString(),status:'pending'};
+      _profileValidationFile=null;
+    }catch(e){ if(saveBtn) saveBtn.disabled=false; toast('No se pudo guardar el certificado','error'); return; }
+    if(saveBtn) saveBtn.disabled=false;
+  }
   if(document.getElementById('pa-pie')){   // sección membrete: solo en modo completo
     STATE.membrete=STATE.membrete||{}; const pieEl=document.getElementById('pa-pie'); if(pieEl) STATE.membrete.pie=pieEl.value;
     STATE.membrete.logoAlign=val('pa-logoalign')||'center'; STATE.membrete.pieAlign=val('pa-piealign')||'center';
@@ -1224,7 +1296,7 @@ async function saveCuentaAcceso(){
 async function pushMiFirma(){
   if(typeof sb==='undefined'||!sb||!STATE.uid) return;
   const p=STATE.perfilAbogado||{};
-  const firma={ nombre:p.nombre||'', rut:p.rut||'', domicilio:p.domicilio||'', correo:p.email||'' };
+  const firma={ nombre:p.nombre||'', rut:p.rut||'', domicilio:p.domicilio||'', correo:p.email||'', perfilTipo:STATE.perfilTipo||perfilTipoActual(), validacion:STATE.profileValidation||null };
   const upd={firma};
   if((p.nombre||'').trim()) upd.display_name=p.nombre.trim();   // así el admin ve tu nombre, no el correo
   if((p.rut||'').trim())    upd.rut=p.rut.trim();

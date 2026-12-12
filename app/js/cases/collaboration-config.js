@@ -261,6 +261,23 @@ async function socialRemove(id) {
   }
 }
 
+function collaboratorField(o, field){
+  const firma=o&&o.firma&&typeof o.firma==='object'?o.firma:{};
+  if(field==='nombre') return (o&&o.display_name)||firma.nombre||'';
+  if(field==='email') return (o&&o.email)||firma.correo||'';
+  if(field==='rut') return (o&&o.rut)||firma.rut||'';
+  if(field==='domicilio') return firma.domicilio||'';
+  return '';
+}
+function collaboratorCopyButtons(o){
+  const fields=[['email','✉ Correo','Correo'],['rut','RUT','RUT'],['domicilio','⌂ Domicilio','Domicilio']];
+  return `<span style="display:flex;gap:4px;flex-wrap:wrap;margin-top:5px">${fields.map(([key,icon,label])=>{ const value=collaboratorField(o,key); return value?`<button class="btn-ghost" style="font-size:10px;padding:3px 6px" data-copy-value="${escapeHtml(value)}" onclick="event.stopPropagation();copyCollaboratorField(this,'${label}')" title="Copiar ${label}">${icon}</button>`:''; }).join('')}</span>`;
+}
+function copyCollaboratorField(button,label){
+  const value=button&&button.dataset?button.dataset.copyValue:'';
+  if(value&&typeof copiarDato==='function') copiarDato(value,label);
+}
+
 function openSocial() {
   try { closeAvatarMenu(); } catch (_) {}
   loadConnections().then(renderSocial);
@@ -275,7 +292,7 @@ function renderSocial() {
   const outgoing = _connections.filter(c => c.status === 'pending' && !c.incoming);
   const nm = o => escapeHtml((o && (o.display_name || o.email)) || 'Usuario');
   const sub = o => escapeHtml([o && o.email, o && o.rut].filter(Boolean).join(' · '));
-  const row = (o, right) => `<div style="display:flex;align-items:center;gap:10px;padding:9px 0;border-top:1px solid rgba(255,255,255,.06)"><div style="width:34px;height:34px;border-radius:50%;background:linear-gradient(135deg,var(--gold),var(--gold2));color:var(--navy);font-weight:800;display:flex;align-items:center;justify-content:center;flex:0 0 auto">${nm(o).slice(0,2).toUpperCase()}</div><div style="flex:1;min-width:0"><div style="font-weight:600;font-size:13.5px">${nm(o)}</div><div style="font-size:11px;color:var(--gray2)">${sub(o)}</div></div>${right}</div>`;
+  const row = (o, right) => `<div style="display:flex;align-items:center;gap:10px;padding:9px 0;border-top:1px solid rgba(255,255,255,.06)"><div style="width:34px;height:34px;border-radius:50%;background:linear-gradient(135deg,var(--gold),var(--gold2));color:var(--navy);font-weight:800;display:flex;align-items:center;justify-content:center;flex:0 0 auto">${nm(o).slice(0,2).toUpperCase()}</div><div style="flex:1;min-width:0"><div style="font-weight:600;font-size:13.5px">${nm(o)}</div><div style="font-size:11px;color:var(--gray2)">${sub(o)}</div>${collaboratorCopyButtons(o)}</div>${right}</div>`;
   body.innerHTML = `<div class="modal-title">🤝 Mi equipo</div>
     <div style="font-size:12px;color:var(--gray2);margin:-6px 0 10px">Tus colegas de Acervo. Al redactar con colaboradores (PYP/mandatos) los eliges de aquí y sus datos (nombre, RUT, domicilio, correo) se agregan solos desde su perfil.</div>
     <div class="form-row"><label class="form-label">Invitar a mi equipo (por correo)</label>
