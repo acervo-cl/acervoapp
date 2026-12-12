@@ -8,6 +8,16 @@ function _modalButton(label, title, className) {
   return button;
 }
 
+const MODAL_BASE_WIDTHS = {
+  'modal-redactar': '1800px',
+  'modal-modelos': '1500px',
+  'modal-modeled': '1500px',
+};
+
+function _modalBaseWidth(modal) {
+  return modal.dataset.baseWidth || MODAL_BASE_WIDTHS[modal.id] || '';
+}
+
 function _syncModalControls(modal) {
   if (!modal) return;
   const floatButton = modal.querySelector('.modal-window-float');
@@ -58,7 +68,8 @@ function _installModalDrag(modal) {
 function _ensureModalControls(modal) {
   if (!modal || modal.dataset.windowControls === 'true') return;
   modal.dataset.windowControls = 'true';
-  modal.dataset.baseWidth = modal.style.width || '';
+  modal.dataset.baseWidth = modal.style.width || MODAL_BASE_WIDTHS[modal.id] || '';
+  if (!modal.style.width && modal.dataset.baseWidth) modal.style.width = modal.dataset.baseWidth;
   modal.dataset.baseHeight = modal.style.height || '';
   modal.style.position = 'fixed';
   const controls = document.createElement('div');
@@ -118,7 +129,7 @@ function toggleModalFloat(id) {
     modal.classList.remove('win-mode');
     modal.style.left = '';
     modal.style.top = '';
-    modal.style.width = modal.dataset.baseWidth || '';
+    modal.style.width = _modalBaseWidth(modal);
     modal.style.height = modal.dataset.baseHeight || '';
   } else {
     _makeModalWindow(id);
@@ -134,7 +145,7 @@ function toggleFS(id) {
     modal.classList.remove('win-mode');
     modal.style.left = '';
     modal.style.top = '';
-    modal.style.width = modal.dataset.baseWidth || '';
+    modal.style.width = _modalBaseWidth(modal);
     modal.style.height = modal.dataset.baseHeight || '';
   }
   _ensureModalControls(modal);
@@ -142,7 +153,7 @@ function toggleFS(id) {
   if (!modal.classList.contains('fullscreen')) {
     modal.style.left = '';
     modal.style.top = '';
-    modal.style.width = modal.dataset.baseWidth || '';
+    modal.style.width = _modalBaseWidth(modal);
     modal.style.height = modal.dataset.baseHeight || '';
   }
   _syncModalControls(modal);
@@ -155,8 +166,10 @@ function closeAllModals() {
     modal.classList.remove('win-mode');
     modal.style.left = '';
     modal.style.top = '';
-    modal.style.width = modal.dataset.baseWidth || '';
-    modal.style.height = modal.dataset.baseHeight || '';
+    if (modal.dataset.windowControls === 'true') {
+      modal.style.width = _modalBaseWidth(modal);
+      modal.style.height = modal.dataset.baseHeight || '';
+    }
     _syncModalControls(modal);
   });
   document.getElementById('modal-backdrop').classList.remove('open');
